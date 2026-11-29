@@ -546,6 +546,43 @@ x//0u+zd/R/QRUzLOw4N72/Hu+UG6MNt5iDZFCtapRaKt6OvSBwy8w==
     }
   });
 
+  describe.each([
+    "application/graphql-response+json",
+    "application/graphql-response+json; charset=utf-8",
+  ])("GraphQL response with %s", (contentType) => {
+    it.each([200, 400])("parses JSON for status %i", async (status) => {
+      const data =
+        status === 200
+          ? { data: { viewer: { login: "octocat" } } }
+          : { errors: [{ message: "Syntax error" }] };
+      const request = await mockRequestHttpServer((req, res) => {
+        res.writeHead(status, { "Content-Type": contentType });
+        res.end(JSON.stringify(data));
+      });
+
+      try {
+        const response = request(`POST ${request.baseUrlMockServer}/graphql`, {
+          headers: {
+            accept: "application/graphql-response+json, application/json;q=0.9",
+          },
+          query: status === 200 ? "{ viewer { login } }" : "{ viewer {",
+        });
+
+        if (status === 200) {
+          await expect(response).resolves.toMatchObject({ status, data });
+        } else {
+          await expect(response).rejects.toMatchObject({
+            name: "HttpError",
+            status,
+            response: { status, data },
+          });
+        }
+      } finally {
+        request.closeMockServer();
+      }
+    });
+  });
+
   it("non-JSON response", async () => {
     expect.assertions(5);
 
