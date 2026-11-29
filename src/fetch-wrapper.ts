@@ -215,9 +215,9 @@ function toErrorMessage(data: unknown) {
         : "";
 
     return Array.isArray(objectData.errors)
-      ? `${objectData.message}: ${objectData.errors.map((v) => JSON.stringify(v)).join(", ")}${suffix}`
+      ? `${objectData.message}: ${objectData.errors.map((v) => JSONStringify(v)).join(", ")}${suffix}`
       : `${objectData.message}${suffix}`;
   }
 
-  return `Unknown error: ${JSON.stringify(data)}`;
+  return `Unknown error: ${JSONStringify(data)}`;
 }
