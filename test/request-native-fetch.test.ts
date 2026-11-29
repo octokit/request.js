@@ -1029,6 +1029,41 @@ x//0u+zd/R/QRUzLOw4N72/Hu+UG6MNt5iDZFCtapRaKt6OvSBwy8w==
     );
   });
 
+  it.each([200, 400])(
+    "preserves response header keys for status %i",
+    async (status) => {
+      const request = await mockRequestHttpServer((req, res) => {
+        res.setHeader("__proto__", "fixture-prototype-header");
+        res.setHeader("constructor", "fixture-constructor-header");
+        res.setHeader("x-control", "fixture-control");
+        res.writeHead(status, { "content-type": "application/json" });
+        res.end("{}");
+      });
+
+      try {
+        const result = request("GET /");
+        let headers: Record<string, string>;
+        if (status === 200) {
+          headers = (await result).headers;
+        } else {
+          await expect(result).rejects.toMatchObject({
+            name: "HttpError",
+            status,
+          });
+          headers = await result.catch((error) => error.response.headers);
+        }
+
+        expect(headers["x-control"]).toBe("fixture-control");
+        expect(headers["constructor"]).toBe("fixture-constructor-header");
+        expect(Object.getPrototypeOf(headers)).toBe(Object.prototype);
+        expect(Object.hasOwn(headers, "__proto__")).toBe(true);
+        expect(headers["__proto__"]).toBe("fixture-prototype-header");
+      } finally {
+        request.closeMockServer();
+      }
+    },
+  );
+
   it("logs deprecation warning if `deprecation` header is present", async () => {
     expect.assertions(8);
 
