@@ -190,6 +190,7 @@ async function getResponseData(response: Response): Promise<any> {
 function isJSONResponse(mimetype: ContentType): boolean {
   return (
     mimetype.type === "application/json" ||
+    mimetype.type === "application/graphql-response+json" ||
     mimetype.type === "application/scim+json"
   );
 }
