@@ -199,6 +199,7 @@ async function getResponseData(response: Response): Promise<any> {
 function isJSONResponse(mimetype: ContentType): boolean {
   return (
     mimetype.type === "application/json" ||
+    mimetype.type === "application/graphql-response+json" ||
     mimetype.type === "application/scim+json"
   );
 }
@@ -224,9 +225,9 @@ function toErrorMessage(data: unknown) {
         : "";
 
     return Array.isArray(objectData.errors)
-      ? `${objectData.message}: ${objectData.errors.map((v) => JSON.stringify(v)).join(", ")}${suffix}`
+      ? `${objectData.message}: ${objectData.errors.map((v) => JSONStringify(v)).join(", ")}${suffix}`
       : `${objectData.message}${suffix}`;
   }
 
-  return `Unknown error: ${JSON.stringify(data)}`;
+  return `Unknown error: ${JSONStringify(data)}`;
 }

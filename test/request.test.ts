@@ -7,6 +7,7 @@ import { describe, it, expect, vi } from "vitest";
 import { getUserAgent } from "universal-user-agent";
 import fetchMock from "fetch-mock";
 import { createAppAuth } from "@octokit/auth-app";
+import { RequestError } from "@octokit/request-error";
 import type {
   EndpointOptions,
   RequestInterface,
@@ -1349,6 +1350,72 @@ x//0u+zd/R/QRUzLOw4N72/Hu+UG6MNt5iDZFCtapRaKt6OvSBwy8w==
       expect(error.response).toBeDefined();
     }
   });
+
+  it.each([
+    {
+      description: "nested error details",
+      body: '{"message":"Validation Failed","errors":[{"value":9007199254740993}],"documentation_url":"https://docs.github.com/rest"}',
+      message:
+        'Validation Failed: {"value":9007199254740993} - https://docs.github.com/rest',
+      data: {
+        message: "Validation Failed",
+        errors: [{ value: 9007199254740993n }],
+        documentation_url: "https://docs.github.com/rest",
+      },
+    },
+    {
+      description: "primitive error details",
+      body: '{"message":"Validation Failed","errors":[9007199254740993]}',
+      message: "Validation Failed: 9007199254740993",
+      data: { message: "Validation Failed", errors: [9007199254740993n] },
+    },
+    {
+      description: "an object without a message",
+      body: '{"id":9007199254740993}',
+      message: 'Unknown error: {"id":9007199254740993}',
+      data: { id: 9007199254740993n },
+    },
+    {
+      description: "an array without a message",
+      body: "[9007199254740993]",
+      message: "Unknown error: [9007199254740993]",
+      data: [9007199254740993n],
+    },
+    {
+      description: "a positive integer body",
+      body: "9007199254740993",
+      message: "Unknown error: 9007199254740993",
+      data: 9007199254740993n,
+    },
+    {
+      description: "a negative integer body",
+      body: "-9007199254740993",
+      message: "Unknown error: -9007199254740993",
+      data: -9007199254740993n,
+    },
+  ])(
+    "preserves BigInt in $description when reporting HTTP errors",
+    async ({ body, message, data }) => {
+      const result = request("GET /demo", {
+        baseUrl: "https://request-errors-test.com",
+        request: {
+          fetch: async () =>
+            new Response(body, {
+              status: 422,
+              headers: { "content-type": "application/json" },
+            }),
+        },
+      });
+
+      await expect(result).rejects.toBeInstanceOf(RequestError);
+      await expect(result).rejects.toMatchObject({
+        status: 422,
+        message,
+        request: { method: "GET", url: "https://request-errors-test.com/demo" },
+        response: { status: 422, data },
+      });
+    },
+  );
 
   it("parses response bodies as JSON when Content-Type is application/scim+json", async () => {
     expect.assertions(1);
