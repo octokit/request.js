@@ -85,11 +85,7 @@ export default async function fetchWrapper(
 
   const status = fetchResponse.status;
   const url = fetchResponse.url;
-  const responseHeaders: { [header: string]: string } = {};
-
-  for (const [key, value] of fetchResponse.headers) {
-    responseHeaders[key] = value;
-  }
+  const responseHeaders = Object.fromEntries(fetchResponse.headers);
 
   const octokitResponse: OctokitResponse<any> = {
     url,
