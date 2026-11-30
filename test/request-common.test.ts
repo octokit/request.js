@@ -17,39 +17,6 @@ describe("request()", () => {
     );
   });
 
-  it("Resolves with url", async () => {
-    expect.assertions(1);
-
-    // this test cannot be mocked with `fetch-mock`. I don’t like to rely on
-    // external websites to run tests, but in this case I’ll make an exception.
-    // The alternative would be to start a local server we then send a request to,
-    // this would only work in Node, so we would need to adapt the test setup, too.
-    // We also can’t test the GitHub API, because on Travis unauthenticated
-    // GitHub API requests are usually blocked due to IP rate limiting
-    const response = await request(
-      "https://www.githubstatus.com/api/v2/status.json",
-    );
-    expect(response.url).toEqual(
-      "https://www.githubstatus.com/api/v2/status.json",
-    );
-  }, 10000);
-
-  it("request should pass the `redirect` option to fetch", () => {
-    expect.assertions(1);
-
-    const customFetch = async (url: string, options: RequestInit) => {
-      expect(options.redirect).toEqual("manual");
-      return await fetch(url, options);
-    };
-
-    return request("/", {
-      request: {
-        redirect: "manual",
-        fetch: customFetch,
-      },
-    });
-  });
-
   it("options.request.fetch", async () => {
     expect.assertions(1);
 

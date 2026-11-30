@@ -23,6 +23,61 @@ describe("request()", () => {
     expect(request).toBeInstanceOf(Function);
   });
 
+  it.each(["/final", "/redirect"])(
+    "resolves with the final response URL for %s",
+    async (path) => {
+      const request = await mockRequestHttpServer((req, res) => {
+        if (req.url === "/redirect") {
+          res.writeHead(302, { location: "/final" });
+        } else {
+          res.writeHead(200, { "content-type": "application/json" });
+        }
+        res.end("{}");
+      });
+
+      try {
+        const response = await request(`GET ${path}`);
+        expect(response.status).toBe(200);
+        expect(response.url).toBe(`${request.baseUrlMockServer}/final`);
+      } finally {
+        request.closeMockServer();
+      }
+    },
+  );
+
+  it.each(["manual", "follow"] as const)(
+    "passes redirect=%s to fetch",
+    async (redirect) => {
+      const paths: string[] = [];
+      const customFetch = vi.fn(globalThis.fetch);
+      const request = await mockRequestHttpServer((req, res) => {
+        paths.push(req.url!);
+        if (req.url === "/redirect") {
+          res.writeHead(302, { location: "/final" });
+        } else {
+          res.writeHead(200);
+        }
+        res.end();
+      }, customFetch);
+
+      try {
+        const response = await request("GET /redirect", {
+          request: { redirect },
+        });
+        expect(customFetch).toHaveBeenCalledWith(
+          `${request.baseUrlMockServer}/redirect`,
+          expect.objectContaining({ redirect }),
+        );
+        expect(response.status).toBe(redirect === "manual" ? 302 : 200);
+        expect(paths).toEqual(
+          redirect === "manual" ? ["/redirect"] : ["/redirect", "/final"],
+        );
+      } finally {
+        request.closeMockServer();
+      }
+    },
+  );
+
   it("README example", async () => {
     expect.assertions(6);
 
