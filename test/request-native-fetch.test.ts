@@ -1387,6 +1387,43 @@ x//0u+zd/R/QRUzLOw4N72/Hu+UG6MNt5iDZFCtapRaKt6OvSBwy8w==
     expect(response.status).toEqual(200);
   });
 
+  describe.each([
+    undefined,
+    "application/json",
+    "text/plain",
+    "application/octet-stream",
+  ])("response body cancellation with content-type %s", (contentType) => {
+    it.each([200, 400])(
+      "bubbles up AbortError for status %i",
+      async (status) => {
+        const controller = new AbortController();
+        const request = await mockRequestHttpServer(
+          (req, res) => {
+            res.writeHead(
+              status,
+              contentType ? { "content-type": contentType } : {},
+            );
+            res.write('{"value":');
+          },
+          async (input, init) => {
+            const response = await globalThis.fetch(input, init);
+            // Let the caller start consuming the body before aborting.
+            setImmediate(() => controller.abort());
+            return response;
+          },
+        );
+
+        try {
+          await expect(
+            request("GET /", { request: { signal: controller.signal } }),
+          ).rejects.toHaveProperty("name", "AbortError");
+        } finally {
+          request.closeMockServer();
+        }
+      },
+    );
+  });
+
   it("bubbles up AbortError if the request is aborted", async () => {
     expect.assertions(3);
 

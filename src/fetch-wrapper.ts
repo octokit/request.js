@@ -4,8 +4,16 @@ import { isPlainObject } from "./is-plain-object.js";
 import { RequestError } from "@octokit/request-error";
 import type { EndpointInterface, OctokitResponse } from "@octokit/types";
 
-/* v8 ignore next -- @preserve */
-const noop = () => "";
+function rethrowAbortError(error: unknown) {
+  if (error instanceof Error && error.name === "AbortError") {
+    throw error;
+  }
+}
+
+const handleTextError = (error: unknown) => {
+  rethrowAbortError(error);
+  return "";
+};
 
 export default async function fetchWrapper(
   requestOptions: ReturnType<EndpointInterface>,
@@ -153,7 +161,7 @@ async function getResponseData(response: Response): Promise<any> {
   const contentType = response.headers.get("content-type");
 
   if (!contentType) {
-    return response.text().catch(noop);
+    return response.text().catch(handleTextError);
   }
 
   const mimetype = parse(contentType);
@@ -164,6 +172,7 @@ async function getResponseData(response: Response): Promise<any> {
       text = await response.text();
       return JSONParse(text);
     } catch (err) {
+      rethrowAbortError(err);
       return text;
     }
   } else if (
@@ -174,12 +183,12 @@ async function getResponseData(response: Response): Promise<any> {
     (mimetype.parameters.charset?.toLowerCase() === "utf-8" &&
       mimetype.type !== "application/octet-stream")
   ) {
-    return response.text().catch(noop);
+    return response.text().catch(handleTextError);
   } else {
-    return response.arrayBuffer().catch(
-      /* v8 ignore next -- @preserve */
-      () => new ArrayBuffer(0),
-    );
+    return response.arrayBuffer().catch((error) => {
+      rethrowAbortError(error);
+      return new ArrayBuffer(0);
+    });
   }
 }
 

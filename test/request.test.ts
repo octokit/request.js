@@ -1250,6 +1250,31 @@ x//0u+zd/R/QRUzLOw4N72/Hu+UG6MNt5iDZFCtapRaKt6OvSBwy8w==
     });
   });
 
+  it.each([
+    undefined,
+    "application/json",
+    "text/plain",
+    "application/octet-stream",
+  ])("preserves the non-abort read fallback for %s", async (contentType) => {
+    const response = await request("GET /", {
+      request: {
+        fetch: async () =>
+          new Response(
+            new globalThis.ReadableStream({
+              start(controller) {
+                controller.error("read failure");
+              },
+            }),
+            { headers: contentType ? { "content-type": contentType } : {} },
+          ),
+      },
+    });
+
+    expect(response.data).toEqual(
+      contentType === "application/octet-stream" ? new ArrayBuffer(0) : "",
+    );
+  });
+
   it("invalid error responses should result in errors with a message field describing the error as an unknown error", async () => {
     expect.assertions(1);
 
