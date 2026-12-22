@@ -73,7 +73,7 @@ export default async function fetchWrapper(
     data: "",
   };
 
-  warnIfDeprecated(requestOptions, responseHeaders, log);
+  warnIfDeprecated(requestOptions, fetchResponse.headers, log);
 
   if (status === 204 || status === 205) {
     return octokitResponse;
@@ -161,19 +161,19 @@ function toResponseError(
 
 function warnIfDeprecated(
   requestOptions: RequestOptions,
-  responseHeaders: Record<string, string>,
+  responseHeaders: Headers,
   log: Pick<Console, "warn">,
 ): void {
-  if ("deprecation" in responseHeaders) {
-    const deprecationLink =
-      responseHeaders.link &&
-      responseHeaders.link.match(/<([^<>]+)>; rel="deprecation"/)?.[1];
+  if (responseHeaders.get("deprecation") !== null) {
+    const deprecationLink = responseHeaders
+      .get("link")
+      ?.match(/<([^<>]+)>; rel="deprecation"/)?.[1];
     log.warn(
       `[@octokit/request] "${requestOptions.method} ${
         requestOptions.url
-      }" is deprecated. It is scheduled to be removed on ${responseHeaders.sunset}${
-        deprecationLink ? `. See ${deprecationLink}` : ""
-      }`,
+      }" is deprecated. It is scheduled to be removed on ${
+        responseHeaders.get("sunset") ?? undefined
+      }${deprecationLink ? `. See ${deprecationLink}` : ""}`,
     );
   }
 }

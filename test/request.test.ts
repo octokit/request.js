@@ -993,6 +993,35 @@ x//0u+zd/R/QRUzLOw4N72/Hu+UG6MNt5iDZFCtapRaKt6OvSBwy8w==
     );
   });
 
+  it("uses case-insensitive header lookup for deprecation warnings", async () => {
+    const headers = new Headers({
+      Deprecation: "",
+      Link: '<https://example.com/deprecated>; rel="deprecation"',
+    });
+    const warn = vi.fn();
+    const fetch = async () => ({
+      status: 204,
+      url: "https://api.github.com/",
+      headers: {
+        get: headers.get.bind(headers),
+        *[Symbol.iterator]() {
+          for (const [name, value] of headers) {
+            yield [name.toUpperCase(), value];
+          }
+        },
+      },
+    });
+
+    const response = await request("GET /", {
+      request: { fetch, log: { warn } },
+    });
+
+    expect(response.headers.DEPRECATION).toBe("");
+    expect(warn).toHaveBeenCalledWith(
+      '[@octokit/request] "GET https://api.github.com/" is deprecated. It is scheduled to be removed on undefined. See https://example.com/deprecated',
+    );
+  });
+
   it("404 not found", async () => {
     expect.assertions(3);
 
