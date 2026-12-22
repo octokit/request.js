@@ -7,8 +7,16 @@ import type { EndpointInterface, OctokitResponse } from "@octokit/types";
 /* v8 ignore next -- @preserve */
 const noop = () => "";
 
+const jsonMediaTypes = new Set([
+  "application/json",
+  "application/graphql-response+json",
+  "application/scim+json",
+]);
+
+type RequestOptions = ReturnType<EndpointInterface>;
+
 export default async function fetchWrapper(
-  requestOptions: ReturnType<EndpointInterface>,
+  requestOptions: RequestOptions,
 ): Promise<OctokitResponse<any>> {
   const fetch: typeof globalThis.fetch =
     requestOptions.request?.fetch || globalThis.fetch;
@@ -51,36 +59,7 @@ export default async function fetchWrapper(
     });
     // wrap fetch errors as RequestError if it is not a AbortError
   } catch (error) {
-    let message = "Unknown Error";
-    /* vitest coverage bug where it thinks that there is an else */
-    /* v8 ignore else -- @preserve */
-    if (error instanceof Error) {
-      if (error.name === "AbortError") {
-        (error as RequestError).status = 500;
-        throw error;
-      }
-
-      message = error.message;
-
-      // undici throws a TypeError for network errors
-      // and puts the error message in `error.cause`
-      // https://github.com/nodejs/undici/blob/e5c9d703e63cd5ad691b8ce26e3f9a81c598f2e3/lib/fetch/index.js#L227
-      if (error.name === "TypeError" && "cause" in error) {
-        /* v8 ignore else -- @preserve */
-        if (error.cause instanceof Error) {
-          message = error.cause.message;
-        } else if (typeof error.cause === "string") {
-          message = error.cause;
-        }
-      }
-    }
-
-    const requestError = new RequestError(message, 500, {
-      request: requestOptions,
-    });
-    requestError.cause = error;
-
-    throw requestError;
+    throw toFetchRequestError(error, requestOptions);
   }
 
   const status = fetchResponse.status;
@@ -94,19 +73,7 @@ export default async function fetchWrapper(
     data: "",
   };
 
-  if ("deprecation" in responseHeaders) {
-    const matches =
-      responseHeaders.link &&
-      responseHeaders.link.match(/<([^<>]+)>; rel="deprecation"/);
-    const deprecationLink = matches && matches.pop();
-    log.warn(
-      `[@octokit/request] "${requestOptions.method} ${
-        requestOptions.url
-      }" is deprecated. It is scheduled to be removed on ${responseHeaders.sunset}${
-        deprecationLink ? `. See ${deprecationLink}` : ""
-      }`,
-    );
-  }
+  warnIfDeprecated(requestOptions, responseHeaders, log);
 
   if (status === 204 || status === 205) {
     return octokitResponse;
@@ -118,28 +85,27 @@ export default async function fetchWrapper(
       return octokitResponse;
     }
 
-    throw new RequestError(fetchResponse.statusText, status, {
-      response: octokitResponse,
-      request: requestOptions,
-    });
+    throw toResponseError(
+      fetchResponse.statusText,
+      octokitResponse,
+      requestOptions,
+    );
   }
 
   if (status === 304) {
     octokitResponse.data = await getResponseData(fetchResponse);
 
-    throw new RequestError("Not modified", status, {
-      response: octokitResponse,
-      request: requestOptions,
-    });
+    throw toResponseError("Not modified", octokitResponse, requestOptions);
   }
 
   if (status >= 400) {
     octokitResponse.data = await getResponseData(fetchResponse);
 
-    throw new RequestError(toErrorMessage(octokitResponse.data), status, {
-      response: octokitResponse,
-      request: requestOptions,
-    });
+    throw toResponseError(
+      toErrorMessage(octokitResponse.data),
+      octokitResponse,
+      requestOptions,
+    );
   }
 
   octokitResponse.data = parseSuccessResponseBody
@@ -147,6 +113,69 @@ export default async function fetchWrapper(
     : fetchResponse.body;
 
   return octokitResponse;
+}
+
+function toFetchRequestError(
+  error: unknown,
+  requestOptions: RequestOptions,
+): RequestError {
+  let message = "Unknown Error";
+  /* vitest coverage bug where it thinks that there is an else */
+  /* v8 ignore else -- @preserve */
+  if (error instanceof Error) {
+    if (error.name === "AbortError") {
+      (error as RequestError).status = 500;
+      throw error;
+    }
+
+    message = error.message;
+
+    // Undici puts network error details in `cause`.
+    if (error.name === "TypeError" && "cause" in error) {
+      /* v8 ignore else -- @preserve */
+      if (error.cause instanceof Error) {
+        message = error.cause.message;
+      } else if (typeof error.cause === "string") {
+        message = error.cause;
+      }
+    }
+  }
+
+  const requestError = new RequestError(message, 500, {
+    request: requestOptions,
+  });
+  requestError.cause = error;
+  return requestError;
+}
+
+function toResponseError(
+  message: string,
+  response: OctokitResponse<any>,
+  requestOptions: RequestOptions,
+): RequestError {
+  return new RequestError(message, response.status, {
+    response,
+    request: requestOptions,
+  });
+}
+
+function warnIfDeprecated(
+  requestOptions: RequestOptions,
+  responseHeaders: Record<string, string>,
+  log: Pick<Console, "warn">,
+): void {
+  if ("deprecation" in responseHeaders) {
+    const deprecationLink =
+      responseHeaders.link &&
+      responseHeaders.link.match(/<([^<>]+)>; rel="deprecation"/)?.[1];
+    log.warn(
+      `[@octokit/request] "${requestOptions.method} ${
+        requestOptions.url
+      }" is deprecated. It is scheduled to be removed on ${responseHeaders.sunset}${
+        deprecationLink ? `. See ${deprecationLink}` : ""
+      }`,
+    );
+  }
 }
 
 async function getResponseData(response: Response): Promise<any> {
@@ -183,12 +212,8 @@ async function getResponseData(response: Response): Promise<any> {
   }
 }
 
-function isJSONResponse(mimetype: ContentType): boolean {
-  return (
-    mimetype.type === "application/json" ||
-    mimetype.type === "application/graphql-response+json" ||
-    mimetype.type === "application/scim+json"
-  );
+function isJSONResponse(mimetype: Pick<ContentType, "type">): boolean {
+  return jsonMediaTypes.has(mimetype.type);
 }
 
 function toErrorMessage(data: unknown) {
