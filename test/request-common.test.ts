@@ -117,4 +117,37 @@ describe("request()", () => {
       expect(error.message).toEqual("bad");
     }
   });
+
+  it("preserves abort errors and their identity", async () => {
+    const abort = new Error("cancelled");
+    abort.name = "AbortError";
+
+    const result = await request("/", {
+      request: { fetch: () => Promise.reject(abort) },
+    }).catch((error: unknown) => error);
+
+    expect(result).toBe(abort);
+    expect(result).toHaveProperty("status", 500);
+  });
+
+  it.each([
+    [
+      Object.assign(new Error("network"), {
+        name: "TypeError",
+        cause: "detail",
+      }),
+      "detail",
+    ],
+    [
+      Object.assign(new Error("network"), { name: "TypeError", cause: 42 }),
+      "network",
+    ],
+    ["failure", "Unknown Error"],
+  ])("preserves fetch failure causes for %s", async (cause, message) => {
+    const result = await request("/", {
+      request: { fetch: () => Promise.reject(cause) },
+    }).catch((error: unknown) => error);
+
+    expect(result).toMatchObject({ status: 500, message, cause });
+  });
 });

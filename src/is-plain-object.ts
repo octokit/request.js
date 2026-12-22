@@ -1,4 +1,6 @@
-export function isPlainObject(value: unknown): value is Object {
+export function isPlainObject(
+  value: unknown,
+): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null) return false;
 
   if (Object.prototype.toString.call(value) !== "[object Object]") return false;
@@ -6,9 +8,7 @@ export function isPlainObject(value: unknown): value is Object {
   const proto = Object.getPrototypeOf(value);
   if (proto === null) return true;
 
-  const Ctor =
-    Object.prototype.hasOwnProperty.call(proto, "constructor") &&
-    proto.constructor;
+  const Ctor = Object.hasOwn(proto, "constructor") && proto.constructor;
   return (
     typeof Ctor === "function" &&
     Ctor instanceof Ctor &&
