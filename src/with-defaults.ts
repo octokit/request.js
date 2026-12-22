@@ -13,11 +13,17 @@ export default function withDefaults(
   newDefaults: RequestParameters,
 ): RequestInterface {
   const endpoint = oldEndpoint.defaults(newDefaults);
+  const attachDefaults = <T extends object>(request: T) =>
+    Object.assign(request, {
+      endpoint,
+      defaults: withDefaults.bind(null, endpoint),
+    });
+
   const newApi = function (
     route: Route | EndpointOptions,
     parameters?: RequestParameters,
   ): Promise<OctokitResponse<any>> {
-    const endpointOptions = endpoint.merge(<Route>route, parameters);
+    const endpointOptions = endpoint.merge(route as Route, parameters);
 
     if (!endpointOptions.request || !endpointOptions.request.hook) {
       return fetchWrapper(endpoint.parse(endpointOptions));
@@ -28,20 +34,15 @@ export default function withDefaults(
       parameters?: RequestParameters,
     ) => {
       return fetchWrapper(
-        endpoint.parse(endpoint.merge(<Route>route, parameters)),
+        endpoint.parse(endpoint.merge(route as Route, parameters)),
       );
     };
 
-    Object.assign(request, {
-      endpoint,
-      defaults: withDefaults.bind(null, endpoint),
-    });
-
+    attachDefaults(request);
     return endpointOptions.request.hook(request, endpointOptions);
   };
 
-  return Object.assign(newApi, {
-    endpoint,
-    defaults: withDefaults.bind(null, endpoint),
-  }) as RequestInterface<typeof endpoint.DEFAULTS & typeof newDefaults>;
+  return attachDefaults(newApi) as RequestInterface<
+    typeof endpoint.DEFAULTS & typeof newDefaults
+  >;
 }

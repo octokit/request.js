@@ -2,6 +2,7 @@ import fetchMock, { FetchMock } from "fetch-mock";
 
 import { describe, it, expect } from "vitest";
 import { request } from "../src/index.ts";
+import type { RequestInterface } from "@octokit/types";
 
 describe("endpoint.defaults()", () => {
   it("is a function", () => {
@@ -78,5 +79,26 @@ describe("endpoint.defaults()", () => {
         expect(response.status).toEqual(200);
       },
     );
+  });
+
+  it("supports chained defaults on the request passed to a hook", async () => {
+    const mock = fetchMock.createInstance();
+    mock.get(
+      "https://api.github.com/foo",
+      { ok: true },
+      {
+        headers: { "x-extra": "value" },
+      },
+    );
+
+    const configured = request.defaults({
+      request: { fetch: mock.fetchHandler },
+    });
+    const hook = (hookRequest: RequestInterface) =>
+      hookRequest.defaults({ headers: { "x-extra": "value" } })("GET /foo");
+
+    const response = await configured("GET /ignored", { request: { hook } });
+    expect(response.data).toEqual({ ok: true });
+    expect(mock.callHistory.done()).toBe(true);
   });
 });
