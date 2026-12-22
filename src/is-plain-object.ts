@@ -1,4 +1,6 @@
-export function isPlainObject(value: unknown): value is Object {
+export function isPlainObject(
+  value: unknown,
+): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null) return false;
 
   if (Object.prototype.toString.call(value) !== "[object Object]") return false;
