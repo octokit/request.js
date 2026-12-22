@@ -8,9 +8,7 @@ export function isPlainObject(
   const proto = Object.getPrototypeOf(value);
   if (proto === null) return true;
 
-  const Ctor =
-    Object.prototype.hasOwnProperty.call(proto, "constructor") &&
-    proto.constructor;
+  const Ctor = Object.hasOwn(proto, "constructor") && proto.constructor;
   return (
     typeof Ctor === "function" &&
     Ctor instanceof Ctor &&
